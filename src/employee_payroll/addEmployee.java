@@ -13,6 +13,7 @@ import java.awt.Dimension;
 import java.awt.Image;
 import java.awt.Toolkit;
 import java.io.File;
+import java.sql.SQLException;
 import javax.swing.ImageIcon;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
@@ -504,79 +505,27 @@ public class addEmployee extends javax.swing.JFrame {
     }//GEN-LAST:event_btnaddActionPerformed
 
     private void txtsearchKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyReleased
+        String employeeId = txtsearch.getText().trim();
+        if (!employeeId.matches("[0-9]+")) {
+            clearEmployeeFields();
+            return;
+        }
+
         try {
-            Employee employee = employeeDao.findById(txtsearch.getText());
-            if (employee != null) {
-             String add1 = employee.getId();
-             txtid.setText(add1);
-             
-             String add2 = employee.getFirstName();
-             txtfn.setText(add2);
-             
-             String add3 = employee.getLastName();
-             txtln.setText(add3);
-             
-             String add4 = employee.getGender();
-             txtln.setText(add4);
-             
-             String add5 = employee.getDateOfBirth();
-             txtdob.setText(add5);
-             
-             String add6 = employee.getEmail();
-             txtemail.setText(add6);
-             
-             String add7 = employee.getContact();
-             txtcontact.setText(add7);
-             
-             String add8 = employee.getPresentAddress();
-             txtpa.setText(add8);
-             
-             String add9 = employee.getPermanentAddress();
-             txtpera.setText(add9);
-             
-             String add10 = employee.getHouse();
-             txtapt.setText(add10);
-             
-             String add11 = employee.getPostCode();
-             txtpc.setText(add11);
-             
-             String add12 = employee.getDepartment();
-             txtdep.setText(add12);
-             
-             String add13 = employee.getDesignation();
-             txtdes.setText(add13);
-             
-             String add14 = employee.getDateHired();
-             txthire.setText(add14);
-             
-             String add15 = employee.getSalary();
-             txtbsal.setText(add15);
-             
-             String add16 = employee.getJobTitle();
-             txtjob.setText(add16);
-             
-             String add17 = employee.getStatus();
-             txtsta.setText(add17);
-             
-             String gn = employee.getGender();
-                if (gn.equals("Male")) {
-                    rmale.setSelected(true);
-                    rfemale.setSelected(false);
-                } else {
-                    rmale.setSelected(false);
-                    rfemale.setSelected(true);
-                }
-             
-             byte [] image = employee.getImage();
-             ImageIcon imgIcon = new ImageIcon (new ImageIcon(image).getImage().getScaledInstance(limg.getWidth(), limg.getHeight(), Image.SCALE_SMOOTH));
-             limg.setIcon(imgIcon);}
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        }finally{
+            Employee employee = employeeDao.findById(employeeId);
+            if (employee == null) {
+                clearEmployeeFields();
+            } else {
+                displayEmployee(employee);
+            }
+        } catch (SQLException e) {
+            clearEmployeeFields();
+            JOptionPane.showMessageDialog(this, "Could not load the employee.", "Employee search", JOptionPane.ERROR_MESSAGE);
+        } finally {
             try {
                 database.closeResults();
             } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e);
+                JOptionPane.showMessageDialog(this, e);
             }
         }
     }//GEN-LAST:event_txtsearchKeyReleased
@@ -653,7 +602,45 @@ public class addEmployee extends javax.swing.JFrame {
         ImageIcon myPic = new ImageIcon(img);
         return myPic;
     }
-    private void clear(){
+    private void displayEmployee(Employee employee) {
+        txtid.setText(employee.getId());
+        txtfn.setText(employee.getFirstName());
+        txtln.setText(employee.getLastName());
+        txtdob.setText(employee.getDateOfBirth());
+        txtemail.setText(employee.getEmail());
+        txtcontact.setText(employee.getContact());
+        txtpa.setText(employee.getPresentAddress());
+        txtpera.setText(employee.getPermanentAddress());
+        txtapt.setText(employee.getHouse());
+        txtpc.setText(employee.getPostCode());
+        txtdep.setText(employee.getDepartment());
+        txtdes.setText(employee.getDesignation());
+        txthire.setText(employee.getDateHired());
+        txtbsal.setText(employee.getSalary());
+        txtjob.setText(employee.getJobTitle());
+        txtsta.setText(employee.getStatus());
+
+        gender = employee.getGender();
+        rmale.setSelected("Male".equals(gender));
+        rfemale.setSelected("Female".equals(gender));
+
+        imagePath = null;
+        byte[] image = employee.getImage();
+        if (image == null || image.length == 0) {
+            limg.setIcon(null);
+        } else {
+            Image photo = new ImageIcon(image).getImage();
+            Image resized = photo.getScaledInstance(limg.getWidth(), limg.getHeight(), Image.SCALE_SMOOTH);
+            limg.setIcon(new ImageIcon(resized));
+        }
+    }
+
+    private void clear() {
+        clearEmployeeFields();
+        txtsearch.setText("");
+    }
+
+    private void clearEmployeeFields() {
         txtapt.setText("");
         txtbsal.setText("");
         txtcontact.setText("");
@@ -670,10 +657,11 @@ public class addEmployee extends javax.swing.JFrame {
         txtpc.setText("");
         txtpera.setText("");
         txtsta.setText("");
-        txtsearch.setText("");
         limg.setIcon(null);
-        rmale.setVisible(false);
-        rfemale.setVisible(false);
+        rmale.setSelected(false);
+        rfemale.setSelected(false);
+        gender = null;
+        imagePath = null;
     }
     /**
      * @param args the command line arguments
