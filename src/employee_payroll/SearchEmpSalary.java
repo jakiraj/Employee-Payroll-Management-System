@@ -5,34 +5,40 @@
  */
 package employee_payroll;
 
+import DAO.DatabaseConnectionProvider;
 import DAO.DatabaseSession;
-import DAO.EmployeeDao;
-import model.Employee;
+import DAO.JdbcEmployeeReader;
 import DAO.PayslipDao;
+import exceptions.PersistenceException;
+import exceptions.ValidationException;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.io.File;
 import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
+import logic.EmployeeService;
+import model.EmployeeInfo;
 
 /**
  *
  * @author ZI Zohir
  */
 public class SearchEmpSalary extends javax.swing.JFrame {
-    private DatabaseSession database;
-    private EmployeeDao employeeDao;
+    private final EmployeeService employeeService;
     private PayslipDao payslipDao;
 
     /**
      * Creates new form SearchEmpSalary
      */
     public SearchEmpSalary() {
+        this(new EmployeeService(new JdbcEmployeeReader(new DatabaseConnectionProvider())));
+    }
+
+    SearchEmpSalary(EmployeeService employeeService) {
+        this.employeeService = employeeService;
         initComponents();
-        database = new DatabaseSession();
-        employeeDao = new EmployeeDao(database);
-        payslipDao = new PayslipDao(database);
+        btnGenSleap.setEnabled(false);
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
@@ -279,53 +285,48 @@ public class SearchEmpSalary extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBackActionPerformed
 
     private void txtsearchKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyReleased
+        String employeeId = txtsearch.getText().trim();
+        if (!employeeId.matches("[0-9]+")) {
+            clearEmployeeFields();
+            return;
+        }
+
         try {
-            Employee employee = employeeDao.findById(txtsearch.getText());
-            if (employee != null) {
-             String add1 = employee.getId();
-             txtid.setText(add1);
-             
-             String add2 = employee.getFirstName();
-             txtfn.setText(add2);
-             
-             String add3 = employee.getLastName();
-             txtln.setText(add3);
-                        
-             String add5 = employee.getDateOfBirth();
-             txtdob.setText(add5);
-                                      
-             String add12 = employee.getDepartment();
-             txtdep.setText(add12); 
-             
-             String add15 = employee.getSalary();
-             txtsal.setText(add15);
-             
-             String add4 = employee.getDesignation();
-             txtdes.setText(add4);
-             
-             String add6 = employee.getStatus();
-             txtsta.setText(add6);
-             
-             String add7 = employee.getDateHired();
-             txthire.setText(add7);
-             
-             String add8 = employee.getJobTitle();
-             txtjob.setText(add8);
-             
-             String add9 = employee.getSalary();
-             txtsal.setText(add9);
-             }
-             
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        }finally{
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                  JOptionPane.showMessageDialog(null, e);
-            }
+            employeeService.findById(employeeId)
+                    .ifPresentOrElse(this::displayEmployee, this::clearEmployeeFields);
+        } catch (ValidationException | PersistenceException e) {
+            clearEmployeeFields();
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Employee lookup", JOptionPane.ERROR_MESSAGE);
         }
     }//GEN-LAST:event_txtsearchKeyReleased
+
+    private void displayEmployee(EmployeeInfo employee) {
+        txtid.setText(employee.id());
+        txtfn.setText(employee.firstName());
+        txtln.setText(employee.lastName());
+        txtdob.setText(employee.dateOfBirth());
+        txtdep.setText(employee.department());
+        txtdes.setText(employee.designation());
+        txtsta.setText(employee.status());
+        txthire.setText(employee.dateHired());
+        txtjob.setText(employee.jobTitle());
+        txtsal.setText(employee.baseSalary().toPlainString());
+        btnGenSleap.setEnabled(true);
+    }
+
+    private void clearEmployeeFields() {
+        txtid.setText("");
+        txtfn.setText("");
+        txtln.setText("");
+        txtdob.setText("");
+        txtdep.setText("");
+        txtdes.setText("");
+        txtsta.setText("");
+        txthire.setText("");
+        txtjob.setText("");
+        txtsal.setText("");
+        btnGenSleap.setEnabled(false);
+    }
 
     private void btnGenSleapActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnGenSleapActionPerformed
         String value = txtfn.getText();
@@ -340,6 +341,9 @@ public class SearchEmpSalary extends javax.swing.JFrame {
             String filePath = dialog.getSelectedFile().getPath();
             
             try {
+                if (payslipDao == null) {
+                    payslipDao = new PayslipDao(new DatabaseSession());
+                }
                 float total = payslipDao.calculateTotal(value1, txtsal.getText());
             } catch (Exception e) {
                 JOptionPane.showMessageDialog(null, e);
