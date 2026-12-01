@@ -5,6 +5,8 @@ import DAO.EmployeeDao;
 import model.Employee;
 import DAO.SalaryDao;
 import logic.PayrollCalculator;
+import logic.SessionManager;
+import model.UserSession;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
@@ -38,7 +40,8 @@ public class UpdateSalary extends javax.swing.JFrame {
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
-        lbl_emp.setText(String.valueOf(Emp.empName).toString());
+        lbl_emp.setText(SessionManager.getInstance().getCurrentSession()
+                .map(UserSession::username).orElse(""));
     }
 
     /**
