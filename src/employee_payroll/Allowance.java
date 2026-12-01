@@ -11,6 +11,8 @@ import model.Employee;
 import model.AllowanceData;
 import DAO.AllowanceDao;
 import logic.PayrollCalculator;
+import logic.SessionManager;
+import model.UserSession;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -42,7 +44,8 @@ public class Allowance extends javax.swing.JFrame {
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width / 2 - getWidth() / 2, size.height / 2 - getHeight() / 2);
-        lbl_emp.setText(String.valueOf(Emp.empName).toString());
+        lbl_emp.setText(SessionManager.getInstance().getCurrentSession()
+                .map(UserSession::username).orElse(""));
     }
 
     /**

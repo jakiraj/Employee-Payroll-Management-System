@@ -1,29 +1,47 @@
 package logic;
 
-import DAO.UserDao;
-import employee_payroll.Emp;
-import java.sql.SQLException;
-import java.util.List;
+import contracts.UserRepository;
+import exceptions.ValidationException;
+import java.util.Optional;
 import model.User;
+import model.UserSession;
 
 public class LoginService {
-    private final UserDao userDao;
+    private final UserRepository userRepository;
+    private final SessionManager sessionManager;
 
-    public LoginService(UserDao userDao) {
-        this.userDao = userDao;
+    public LoginService(UserRepository userRepository, SessionManager sessionManager) {
+        this.userRepository = userRepository;
+        this.sessionManager = sessionManager;
     }
 
-    public int login(String username, String password, String division) throws SQLException {
-        List<User> users = userDao.findUsers(username, password, division);
-        int count = 0;
-        for (User user : users) {
-            Emp.empId = user.getId();
-            Emp.empName = user.getName();
-            count++;
+    public Optional<UserSession> authenticate(String username, String password, String division) {
+        sessionManager.logout();
+        if (username == null || username.isBlank()) {
+            throw new ValidationException("Username is required.");
         }
-        if (division == "Admin") {
-            return count;
+        if (password == null || password.isBlank()) {
+            throw new ValidationException("Password is required.");
         }
-        return -1;
+        if (division == null || division.isBlank()) {
+            throw new ValidationException("Division is required.");
+        }
+        if (!"Admin".equals(division)) {
+            return Optional.empty();
+        }
+
+        Optional<User> matchedUser = userRepository.findByCredentials(username, password, division);
+        if (matchedUser.isEmpty()) {
+            return Optional.empty();
+        }
+
+        User user = matchedUser.get();
+        UserSession session = new UserSession(user.getId(), user.getName(), user.getDivision());
+        sessionManager.startSession(session);
+        return Optional.of(session);
+    }
+
+    public void logout() {
+        sessionManager.logout();
     }
 }

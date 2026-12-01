@@ -4,6 +4,8 @@
  * and open the template in the editor.
  */
 package employee_payroll;
+import logic.SessionManager;
+import model.UserSession;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
@@ -25,7 +27,8 @@ public class MainMenu extends javax.swing.JFrame {
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
         
-        lbl_emp.setText(String.valueOf(Emp.empName).toString());
+        lbl_emp.setText(SessionManager.getInstance().getCurrentSession()
+                .map(UserSession::username).orElse(""));
     }
 
     /**
@@ -224,6 +227,7 @@ public class MainMenu extends javax.swing.JFrame {
     }//GEN-LAST:event_btnPaymentActionPerformed
 
     private void btnLogoutActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnLogoutActionPerformed
+        SessionManager.getInstance().logout();
         Login l = new Login();
         l.setVisible(true);
         this.dispose();
