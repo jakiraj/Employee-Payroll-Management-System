@@ -5,15 +5,16 @@
  */
 package employee_payroll;
 
-import DAO.DatabaseSession;
 import DAO.UserDao;
+import exceptions.PersistenceException;
+import exceptions.ValidationException;
 import logic.LoginService;
+import logic.SessionManager;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
 import javax.swing.JOptionPane;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.GregorianCalendar;
 
 /** 
@@ -21,8 +22,7 @@ import java.util.GregorianCalendar;
  * @author ZI Zohir
  */
 public class Login extends javax.swing.JFrame {
-    private DatabaseSession database;
-    private LoginService loginService;
+    private final LoginService loginService;
 
 
     /**
@@ -34,8 +34,7 @@ public class Login extends javax.swing.JFrame {
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
                 
-        database = new DatabaseSession();
-        loginService = new LoginService(new UserDao(database));
+        loginService = new LoginService(new UserDao(), SessionManager.getInstance());
         currentDate();
     }
 
@@ -159,24 +158,18 @@ public class Login extends javax.swing.JFrame {
 
     private void btnLoginActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnLoginActionPerformed
         try {
-            int count = loginService.login(txtusername.getText(), txtpass.getText(),
-                    cmbdiv.getSelectedItem().toString());
-            if (count == 1) {
+            String password = new String(txtpass.getPassword());
+            String division = (String) cmbdiv.getSelectedItem();
+            if (loginService.authenticate(txtusername.getText(), password, division).isPresent()) {
                 JOptionPane.showMessageDialog(null, "Success");
                 MainMenu m = new MainMenu();
                 m.setVisible(true);
                 this.dispose();
-            } else if (count >= 0) {
-                JOptionPane.showMessageDialog(null, "Username and Password is not valid");
+            } else {
+                JOptionPane.showMessageDialog(this, "Invalid login credentials.");
             }
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        } finally {
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+        } catch (ValidationException | PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }//GEN-LAST:event_btnLoginActionPerformed
 
