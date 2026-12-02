@@ -1,5 +1,6 @@
 package DAO;
 
+import java.math.BigDecimal;
 import java.sql.SQLException;
 
 public class PayslipDao {
@@ -21,9 +22,9 @@ public class PayslipDao {
         String allowanceSql = "select * from allowance where emp_id= '" + employeeId + "'";
         db.ps = db.con.prepareStatement(allowanceSql);
         db.rs = db.ps.executeQuery();
-        int baseSalary = Integer.parseInt(salary);
-        float allowance = Float.valueOf(db.rs.getString(9));
-        int deduction = Integer.parseInt(value);
-        return baseSalary + allowance - deduction;
+        BigDecimal baseSalary = new BigDecimal(salary);
+        BigDecimal allowance = db.rs.getBigDecimal(9);
+        BigDecimal deduction = new BigDecimal(value);
+        return baseSalary.add(allowance).subtract(deduction).floatValue();
     }
 }

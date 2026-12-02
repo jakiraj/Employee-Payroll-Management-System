@@ -10,12 +10,13 @@ import DAO.EmployeeDao;
 import model.Employee;
 import model.DeductionData;
 import DAO.DeductionDao;
-import logic.PayrollCalculator;
+import logic.MoneyRules;
 import logic.SessionManager;
 import model.UserSession;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
+import java.math.BigDecimal;
 import javax.swing.JOptionPane;
 
 /**
@@ -26,7 +27,6 @@ public class Deduction extends javax.swing.JFrame {
     private DatabaseSession database;
     private EmployeeDao employeeDao;
     private DeductionDao deductionDao;
-    private final PayrollCalculator calculator = new PayrollCalculator();
 
     /**
      * Creates new form Deduction
@@ -497,23 +497,19 @@ public class Deduction extends javax.swing.JFrame {
     }//GEN-LAST:event_btnSaveActionPerformed
 
     private void btnCalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCalActionPerformed
-            int salary = Integer.parseInt(txtsal.getText());
-            if(rpercent.isSelected()==true){
-            int getpercent = Integer.parseInt(txtpercent.getText());
-            //calculation the total hour Overtime
-            int calpercent = calculator.deductByPercent(salary, getpercent);
-            String x = String.valueOf(calpercent);
-            int sal = calculator.deductionAmount(salary, calpercent);
-            lblSalary.setText(x);
-            lblTotal.setText(String.valueOf(sal));
-            }
-            
-            if(ramount.isSelected()==true){
-            int deduction = Integer.parseInt(txtamount.getText());
-            int calAmt = calculator.deductByAmount(salary, deduction);
-            String s = String.valueOf(calAmt);
-            lblSalary.setText(s);
-            lblTotal.setText(String.valueOf(deduction));}
+        BigDecimal salary = new BigDecimal(txtsal.getText());
+        BigDecimal deduction;
+        if (rpercent.isSelected()) {
+            BigDecimal percent = new BigDecimal(txtpercent.getText());
+            deduction = salary.multiply(percent.movePointLeft(2));
+        } else if (ramount.isSelected()) {
+            deduction = new BigDecimal(txtamount.getText());
+        } else {
+            return;
+        }
+        deduction = MoneyRules.round(deduction);
+        lblSalary.setText(salary.subtract(deduction).toPlainString());
+        lblTotal.setText(deduction.toPlainString());
     }//GEN-LAST:event_btnCalActionPerformed
 
     private void btnClearActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnClearActionPerformed

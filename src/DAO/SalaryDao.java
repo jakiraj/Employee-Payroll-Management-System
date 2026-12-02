@@ -66,15 +66,6 @@ public class SalaryDao implements SalaryRepository {
         }
     }
 
-    public void update(String employeeId, String salary) {
-        BigDecimal currentSalary = findSalary(employeeId)
-                .orElseThrow(() -> new PersistenceException("Employee not found.", null));
-        BigDecimal newSalary = new BigDecimal(salary);
-        if (currentSalary.compareTo(newSalary) != 0 && !updateSalary(employeeId, currentSalary, newSalary)) {
-            throw new PersistenceException("The salary changed. Search for the employee again.", null);
-        }
-    }
-
     private Optional<BigDecimal> readSalary(Connection connection, String employeeId) throws SQLException {
         String sql = "SELECT salary FROM employee WHERE emp_id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
