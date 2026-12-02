@@ -36,7 +36,7 @@ public class UpdateSalary extends javax.swing.JFrame {
         initComponents();
         database = new DatabaseSession();
         employeeDao = new EmployeeDao(database);
-        salaryDao = new SalaryDao(database);
+        salaryDao = new SalaryDao();
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
