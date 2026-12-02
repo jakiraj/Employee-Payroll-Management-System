@@ -2,14 +2,21 @@ package employee_payroll;
 
 import DAO.DatabaseSession;
 import DAO.EmployeeDao;
-import model.Employee;
 import DAO.SalaryDao;
-import logic.PayrollCalculator;
+import contracts.SalaryAdjustmentStrategy;
+import exceptions.PersistenceException;
+import exceptions.ValidationException;
+import logic.FixedAmountAdjustmentStrategy;
+import logic.PercentageAdjustmentStrategy;
+import logic.SalaryService;
 import logic.SessionManager;
+import model.Employee;
 import model.UserSession;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
+import java.math.BigDecimal;
+import java.sql.SQLException;
 import javax.swing.JOptionPane;
 
 /*
@@ -23,10 +30,10 @@ import javax.swing.JOptionPane;
  * @author ZI Zohir
  */
 public class UpdateSalary extends javax.swing.JFrame {
-    private DatabaseSession database;
-    private EmployeeDao employeeDao;
-    private SalaryDao salaryDao;
-    private final PayrollCalculator calculator = new PayrollCalculator();
+    private final DatabaseSession database;
+    private final EmployeeDao employeeDao;
+    private final SalaryService salaryService = new SalaryService(new SalaryDao());
+    private String selectedSearch;
 
 
     /**
@@ -36,7 +43,6 @@ public class UpdateSalary extends javax.swing.JFrame {
         initComponents();
         database = new DatabaseSession();
         employeeDao = new EmployeeDao(database);
-        salaryDao = new SalaryDao(database);
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
@@ -299,68 +305,72 @@ public class UpdateSalary extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBackActionPerformed
 
     private void txtsearchKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyReleased
+        selectedSearch = null;
+        txtid.setText("");
+        txtfn.setText("");
+        txtln.setText("");
+        txtdob.setText("");
+        txtsal.setText("");
+        txtdept.setText("");
+        String search = txtsearch.getText().trim();
+        if (!search.matches("[0-9]+")) {
+            return;
+        }
+
         try {
-            Employee employee = employeeDao.findById(txtsearch.getText());
+            Employee employee = employeeDao.findById(search);
             if (employee != null) {
-             String add1 = employee.getId();
-             txtid.setText(add1);
-             
-             String add2 = employee.getFirstName();
-             txtfn.setText(add2);
-             
-             String add3 = employee.getLastName();
-             txtln.setText(add3);
-                        
-             String add5 = employee.getDateOfBirth();
-             txtdob.setText(add5);
-             
-             String add15 = employee.getSalary();
-             txtsal.setText(add15);
-             
-             String add12 = employee.getDepartment();
-             txtdept.setText(add12); 
-             }
-             
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        }finally{
+                selectedSearch = search;
+                txtid.setText(employee.getId());
+                txtfn.setText(employee.getFirstName());
+                txtln.setText(employee.getLastName());
+                txtdob.setText(employee.getDateOfBirth());
+                txtsal.setText(employee.getSalary());
+                txtdept.setText(employee.getDepartment());
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Could not find the employee.");
+        } finally {
             try {
                 database.closeResults();
-            } catch (Exception e) {
-                  JOptionPane.showMessageDialog(null, e);
+            } catch (SQLException e) {
+                JOptionPane.showMessageDialog(this, "Could not close the employee search.");
             }
         }
     }//GEN-LAST:event_txtsearchKeyReleased
 
     private void btnupdateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnupdateActionPerformed
-            int salary = Integer.parseInt(txtsal.getText());
-            if(rpercent.isSelected()==true){
-            int getpercent = Integer.parseInt(txtpercent.getText());
-            int calpercent = calculator.increaseByPercent(salary, getpercent);
-            String xP = String.valueOf(calpercent);
-            txtsal.setText(xP);
-            }else if(ramount.isSelected()==true){
-            int getAmt = Integer.parseInt(txtamount.getText());
-            int calAmt = calculator.increaseByAmount(salary, getAmt);
-            String xA = String.valueOf(calAmt);
-            txtsal.setText(xA);}
-        
-        try {
-            String value1 = txtid.getText();
-            String value2 = txtsal.getText();
-            
-            salaryDao.update(value1, value2);
-            JOptionPane.showMessageDialog(null, "Record Updated");
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        }finally{
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                  JOptionPane.showMessageDialog(null, e);
-            }
+        if (!txtsearch.getText().trim().equals(selectedSearch)) {
+            JOptionPane.showMessageDialog(this, "Search for an employee first.");
+            return;
         }
-        
+
+        SalaryAdjustmentStrategy strategy;
+        String input;
+        if (rpercent.isSelected()) {
+            strategy = new PercentageAdjustmentStrategy();
+            input = txtpercent.getText();
+        } else if (ramount.isSelected()) {
+            strategy = new FixedAmountAdjustmentStrategy();
+            input = txtamount.getText();
+        } else {
+            JOptionPane.showMessageDialog(this, "Select an adjustment type.");
+            return;
+        }
+
+        try {
+            String amount = input.trim();
+            if (!amount.matches("[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)")) {
+                throw new NumberFormatException();
+            }
+            BigDecimal salary = salaryService.adjustSalary(txtid.getText(), new BigDecimal(amount), strategy);
+            txtsal.setText(salary.toPlainString());
+            JOptionPane.showMessageDialog(this, "Record Updated");
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Enter a valid adjustment.");
+        } catch (ValidationException | PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
     }//GEN-LAST:event_btnupdateActionPerformed
 
     private void ramountActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_ramountActionPerformed

@@ -1,18 +1,78 @@
 package DAO;
 
+import contracts.SalaryRepository;
+import exceptions.PersistenceException;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Optional;
 
-public class SalaryDao {
-    private final DatabaseSession db;
+public class SalaryDao implements SalaryRepository {
+    private final ConnectionProvider connectionProvider;
 
-    public SalaryDao(DatabaseSession db) {
-        this.db = db;
+    public SalaryDao() {
+        this(DatabaseHelper::getConnection);
     }
 
-    public void update(String id, String salary) throws SQLException {
-        String sql = "update employee set emp_id = '" + id + "',Salary = '"
-                + salary + "'where emp_id = '" + id + "'   ";
-        db.ps = db.con.prepareStatement(sql);
-        db.ps.execute();
+    public SalaryDao(ConnectionProvider connectionProvider) {
+        this.connectionProvider = connectionProvider;
+    }
+
+    @Override
+    public Optional<BigDecimal> findSalary(String employeeId) {
+        try (Connection connection = connectionProvider.openConnection()) {
+            return readSalary(connection, employeeId);
+        } catch (SQLException | IllegalStateException e) {
+            throw new PersistenceException("Could not read the salary.", e);
+        }
+    }
+
+    @Override
+    public boolean updateSalary(String employeeId, BigDecimal currentSalary, BigDecimal newSalary) {
+        String sql = "UPDATE employee SET salary = ? WHERE emp_id = ? AND salary = ?";
+        try (Connection connection = connectionProvider.openConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                int updatedRows;
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                    statement.setBigDecimal(1, newSalary);
+                    statement.setString(2, employeeId);
+                    statement.setBigDecimal(3, currentSalary);
+                    updatedRows = statement.executeUpdate();
+                }
+                if (updatedRows == 0) {
+                    connection.rollback();
+                    return false;
+                }
+                BigDecimal savedSalary = readSalary(connection, employeeId)
+                        .orElseThrow(() -> new SQLException("The updated salary could not be read."));
+                if (savedSalary.compareTo(newSalary) != 0) {
+                    throw new SQLException("The salary column could not store the exact amount.");
+                }
+                connection.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        } catch (SQLException | IllegalStateException e) {
+            throw new PersistenceException("Could not save the salary. Check the database and salary column.", e);
+        }
+    }
+
+    private Optional<BigDecimal> readSalary(Connection connection, String employeeId) throws SQLException {
+        String sql = "SELECT salary FROM employee WHERE emp_id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, employeeId);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? Optional.of(result.getBigDecimal("salary")) : Optional.empty();
+            }
+        }
     }
 }

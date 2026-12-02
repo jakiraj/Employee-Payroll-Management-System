@@ -10,6 +10,7 @@ import DAO.EmployeeDao;
 import model.Employee;
 import model.AllowanceData;
 import DAO.AllowanceDao;
+import logic.MoneyRules;
 import logic.PayrollCalculator;
 import logic.SessionManager;
 import model.UserSession;
@@ -17,6 +18,7 @@ import model.UserSession;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Toolkit;
+import java.math.BigDecimal;
 import java.util.Vector;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
@@ -421,25 +423,20 @@ public class Allowance extends javax.swing.JFrame {
     }//GEN-LAST:event_txtsearchKeyReleased
 
     private void btnCalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCalActionPerformed
-        int salary = Integer.parseInt(txtsal.getText());
+        BigDecimal salary = new BigDecimal(txtsal.getText());
         int overtime = Integer.parseInt(txtOvertime.getText());
 
-        double dbop = 0;
-        //calculate the total hours of overtime
-        double total_overtime = calculator.overtimeHours(overtime);
-        String x = String.valueOf(total_overtime);
-        txtTo.setText(x);
-        //calculate overall overtime
-        dbop = calculator.hourlyRate(salary);
-        String s = String.valueOf(dbop);
-        txtRate.setText(s);
+        BigDecimal overtimeHours = BigDecimal.valueOf(calculator.overtimeHours(overtime));
+        txtTo.setText(overtimeHours.toPlainString());
+        BigDecimal hourlyRate = salary.divide(BigDecimal.valueOf(25 * 8));
+        txtRate.setText(MoneyRules.round(hourlyRate).toPlainString());
 
         int med = Integer.parseInt(txtMed.getText());
         int bonus = Integer.parseInt(txtBonus.getText());
         int other = Integer.parseInt(txtOther.getText());
-        double calc = calculator.totalAllowance(total_overtime, dbop, med, bonus, other);
-        String t = String.valueOf(calc);
-        lblTotal.setText(t);
+        BigDecimal extras = BigDecimal.valueOf((long) med + bonus + other);
+        BigDecimal total = overtimeHours.multiply(hourlyRate).add(extras);
+        lblTotal.setText(MoneyRules.round(total).toPlainString());
     }//GEN-LAST:event_btnCalActionPerformed
 
     private void btnSaveActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSaveActionPerformed
