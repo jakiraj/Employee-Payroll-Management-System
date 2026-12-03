@@ -5,18 +5,19 @@
  */
 package employee_payroll;
 
-import DAO.DatabaseSession;
-import DAO.EmployeeDao;
-import model.Employee;
-import model.DeductionData;
+import DAO.ConnectionProvider;
+import DAO.DatabaseConnectionProvider;
 import DAO.DeductionDao;
-import logic.MoneyRules;
+import DAO.JdbcEmployeeReader;
+import contracts.EmployeeReader;
+import exceptions.PersistenceException;
+import exceptions.ValidationException;
+import logic.DeductionService;
 import logic.SessionManager;
 import model.UserSession;
 
 import java.awt.Dimension;
 import java.awt.Toolkit;
-import java.math.BigDecimal;
 import javax.swing.JOptionPane;
 
 /**
@@ -24,18 +25,18 @@ import javax.swing.JOptionPane;
  * @author ZI Zohir
  */
 public class Deduction extends javax.swing.JFrame {
-    private DatabaseSession database;
-    private EmployeeDao employeeDao;
-    private DeductionDao deductionDao;
+    private final EmployeeReader employees;
+    private final DeductionService service;
+    private String selectedSearch;
 
     /**
      * Creates new form Deduction
      */
     public Deduction() {
         initComponents();
-        database = new DatabaseSession();
-        employeeDao = new EmployeeDao(database);
-        deductionDao = new DeductionDao(database);
+        ConnectionProvider connections = new DatabaseConnectionProvider();
+        employees = new JdbcEmployeeReader(connections);
+        service = new DeductionService(employees, new DeductionDao(connections), SessionManager.getInstance());
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width/2 - getWidth()/2, size.height/2 - getHeight()/2);
@@ -415,51 +416,27 @@ public class Deduction extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBackActionPerformed
 
     private void txtsearchKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyReleased
+        clearEmployee();
+        String search = txtsearch.getText().strip();
+        if (!search.matches("[0-9]+")) {
+            return;
+        }
         try {
-            Employee employee = employeeDao.findById(txtsearch.getText());
-            if (employee != null) {
-             String add1 = employee.getId();
-             txtid.setText(add1);
-             
-             String add2 = employee.getFirstName();
-             txtfn.setText(add2);
-             
-             String add3 = employee.getLastName();
-             txtln.setText(add3);
-                        
-             String add5 = employee.getDateOfBirth();
-             txtdob.setText(add5);
-                                      
-             String add12 = employee.getDepartment();
-             txtdep.setText(add12); 
-             
-             String add15 = employee.getSalary();
-             txtsal.setText(add15);
-             
-             String add4 = employee.getDesignation();
-             txtdes.setText(add4);
-             
-             String add6 = employee.getStatus();
-             txtsta.setText(add6);
-             
-             String add7 = employee.getDateHired();
-             txthire.setText(add7);
-             
-             String add8 = employee.getJobTitle();
-             txtjob.setText(add8);
-             
-             String add9 = employee.getSalary();
-             txtsal.setText(add9);
-             }
-             
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        }finally{
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                  JOptionPane.showMessageDialog(null, e);
-            }
+            employees.findById(search).ifPresent(employee -> {
+                selectedSearch = search;
+                txtid.setText(employee.id());
+                txtfn.setText(employee.firstName());
+                txtln.setText(employee.lastName());
+                txtdob.setText(employee.dateOfBirth());
+                txtdep.setText(employee.department());
+                txtdes.setText(employee.designation());
+                txtsta.setText(employee.status());
+                txthire.setText(employee.dateHired());
+                txtjob.setText(employee.jobTitle());
+                txtsal.setText(employee.baseSalary().toPlainString());
+            });
+        } catch (PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }//GEN-LAST:event_txtsearchKeyReleased
 
@@ -482,38 +459,39 @@ public class Deduction extends javax.swing.JFrame {
     }//GEN-LAST:event_ramountActionPerformed
 
     private void btnSaveActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSaveActionPerformed
-        try {
-            DeductionData deduction = new DeductionData();
-            deduction.setEmployeeId(txtid.getText());
-            deduction.setFirstName(txtfn.getText());
-            deduction.setLastName(txtln.getText());
-            deduction.setSalary(txtsal.getText());
-            deduction.setAmount(lblTotal.getText());
-            deduction.setReason(txtReason.getText());
-            deductionDao.save(deduction);
-            JOptionPane.showMessageDialog(null, "Data is saved successfully");
-        } catch (Exception e) {
-        }
+        updateDeduction(true);
     }//GEN-LAST:event_btnSaveActionPerformed
 
     private void btnCalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCalActionPerformed
-        BigDecimal salary = new BigDecimal(txtsal.getText());
-        BigDecimal deduction;
-        if (rpercent.isSelected()) {
-            BigDecimal percent = new BigDecimal(txtpercent.getText());
-            deduction = salary.multiply(percent.movePointLeft(2));
-        } else if (ramount.isSelected()) {
-            deduction = new BigDecimal(txtamount.getText());
-        } else {
-            return;
-        }
-        deduction = MoneyRules.round(deduction);
-        lblSalary.setText(salary.subtract(deduction).toPlainString());
-        lblTotal.setText(deduction.toPlainString());
+        updateDeduction(false);
     }//GEN-LAST:event_btnCalActionPerformed
 
-    private void btnClearActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnClearActionPerformed
-        txtsearch.setText("");
+    private void updateDeduction(boolean save) {
+        try {
+            if (!txtsearch.getText().strip().equals(selectedSearch)) {
+                throw new ValidationException("Search for an employee first.");
+            }
+            boolean percentage = rpercent.isSelected();
+            if (!percentage && !ramount.isSelected()) {
+                throw new ValidationException("Select a deduction type.");
+            }
+            String adjustment = percentage ? txtpercent.getText() : txtamount.getText();
+            DeductionService.Calculation result = save
+                    ? service.save(txtid.getText(), adjustment, percentage, txtReason.getText())
+                    : service.calculate(txtid.getText(), adjustment, percentage);
+            txtsal.setText(result.employee().baseSalary().toPlainString());
+            lblSalary.setText(result.remainingSalary().toPlainString());
+            lblTotal.setText(result.amount().toPlainString());
+            if (save) {
+                JOptionPane.showMessageDialog(this, "Deduction saved.");
+            }
+        } catch (ValidationException | PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
+    }
+
+    private void clearEmployee() {
+        selectedSearch = null;
         txtid.setText("");
         txtfn.setText("");
         txtln.setText("");
@@ -524,13 +502,18 @@ public class Deduction extends javax.swing.JFrame {
         txthire.setText("");
         txtjob.setText("");
         txtsal.setText("");
+        lblSalary.setText("0.00");
+        lblTotal.setText("0.00");
+    }
+
+    private void btnClearActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnClearActionPerformed
+        txtsearch.setText("");
+        clearEmployee();
         txtpercent.setText("");
         txtamount.setText("");
         txtReason.setText("");
         rpercent.setSelected(false);
         ramount.setSelected(false);
-        lblSalary.setText("0.00");
-        lblTotal.setText("0.00");
     }//GEN-LAST:event_btnClearActionPerformed
 
     /**

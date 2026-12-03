@@ -5,20 +5,21 @@
  */
 package employee_payroll;
 
-import DAO.DatabaseSession;
-import DAO.EmployeeDao;
-import model.Employee;
-import model.AllowanceData;
 import DAO.AllowanceDao;
-import logic.MoneyRules;
-import logic.PayrollCalculator;
+import DAO.ConnectionProvider;
+import DAO.DatabaseConnectionProvider;
+import DAO.JdbcEmployeeReader;
+import contracts.EmployeeReader;
+import exceptions.PersistenceException;
+import exceptions.ValidationException;
+import logic.AllowanceService;
 import logic.SessionManager;
+import model.AllowanceData;
 import model.UserSession;
 
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Toolkit;
-import java.math.BigDecimal;
 import java.util.Vector;
 import javax.swing.JOptionPane;
 import javax.swing.table.DefaultTableModel;
@@ -28,10 +29,9 @@ import javax.swing.table.DefaultTableModel;
  * @author ZI Zohir
  */
 public class Allowance extends javax.swing.JFrame {
-    private DatabaseSession database;
-    private EmployeeDao employeeDao;
-    private AllowanceDao allowanceDao;
-    private final PayrollCalculator calculator = new PayrollCalculator();
+    private final EmployeeReader employees;
+    private final AllowanceService service;
+    private String selectedSearch;
 
 
     DefaultTableModel dtm = new DefaultTableModel();
@@ -40,9 +40,9 @@ public class Allowance extends javax.swing.JFrame {
      */
     public Allowance() {
         initComponents();
-        database = new DatabaseSession();
-        employeeDao = new EmployeeDao(database);
-        allowanceDao = new AllowanceDao(database);
+        ConnectionProvider connections = new DatabaseConnectionProvider();
+        employees = new JdbcEmployeeReader(connections);
+        service = new AllowanceService(employees, new AllowanceDao(connections));
         Toolkit toolkit = getToolkit();
         Dimension size = toolkit.getScreenSize();
         setLocation(size.width / 2 - getWidth() / 2, size.height / 2 - getHeight() / 2);
@@ -389,98 +389,79 @@ public class Allowance extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBackActionPerformed
 
     private void txtsearchKeyReleased(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyReleased
+        clearEmployee();
+        String search = txtsearch.getText().strip();
+        if (!search.matches("[0-9]+")) {
+            return;
+        }
         try {
-            Employee employee = employeeDao.findById(txtsearch.getText());
-            if (employee != null) {
-                String add1 = employee.getId();
-                txtid.setText(add1);
-
-                String add2 = employee.getFirstName();
-                txtfn.setText(add2);
-
-                String add3 = employee.getLastName();
-                txtln.setText(add3);
-
-                String add5 = employee.getDateOfBirth();
-                txtdob.setText(add5);
-
-                String add15 = employee.getSalary();
-                txtsal.setText(add15);
-
-                String add12 = employee.getDepartment();
-                txtdept.setText(add12);
-            }
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        } finally {
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e);
-            }
+            employees.findById(search).ifPresent(employee -> {
+                selectedSearch = search;
+                txtid.setText(employee.id());
+                txtfn.setText(employee.firstName());
+                txtln.setText(employee.lastName());
+                txtdob.setText(employee.dateOfBirth());
+                txtsal.setText(employee.baseSalary().toPlainString());
+                txtdept.setText(employee.department());
+            });
+        } catch (PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }//GEN-LAST:event_txtsearchKeyReleased
 
     private void btnCalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCalActionPerformed
-        BigDecimal salary = new BigDecimal(txtsal.getText());
-        int overtime = Integer.parseInt(txtOvertime.getText());
-
-        BigDecimal overtimeHours = BigDecimal.valueOf(calculator.overtimeHours(overtime));
-        txtTo.setText(overtimeHours.toPlainString());
-        BigDecimal hourlyRate = salary.divide(BigDecimal.valueOf(25 * 8));
-        txtRate.setText(MoneyRules.round(hourlyRate).toPlainString());
-
-        int med = Integer.parseInt(txtMed.getText());
-        int bonus = Integer.parseInt(txtBonus.getText());
-        int other = Integer.parseInt(txtOther.getText());
-        BigDecimal extras = BigDecimal.valueOf((long) med + bonus + other);
-        BigDecimal total = overtimeHours.multiply(hourlyRate).add(extras);
-        lblTotal.setText(MoneyRules.round(total).toPlainString());
+        updateAllowance(false);
     }//GEN-LAST:event_btnCalActionPerformed
 
     private void btnSaveActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSaveActionPerformed
-        try {
-            AllowanceData allowance = new AllowanceData();
-            allowance.setEmployeeId(txtid.getText());
-            allowance.setFirstName(txtfn.getText());
-            allowance.setLastName(txtln.getText());
-            allowance.setSalary(txtsal.getText());
-            allowance.setMedical(txtMed.getText());
-            allowance.setBonus(txtBonus.getText());
-            allowance.setOther(txtOther.getText());
-            allowance.setOvertime(txtOvertime.getText());
-            allowance.setRate(txtRate.getText());
-            allowance.setTotal(lblTotal.getText());
-            allowanceDao.save(allowance);
-            Show();
-            JOptionPane.showMessageDialog(null, "Allowance Added");
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(null, e);
-        } finally {
-            try {
-                database.closeResults();
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e);
-            }
-        }
-        
+        updateAllowance(true);
     }//GEN-LAST:event_btnSaveActionPerformed
 
-    private void btnClearActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnClearActionPerformed
-        txtsearch.setText("");
+    private void updateAllowance(boolean save) {
+        try {
+            if (!txtsearch.getText().strip().equals(selectedSearch)) {
+                throw new ValidationException("Search for an employee first.");
+            }
+            String employeeId = txtid.getText();
+            String hours = txtOvertime.getText();
+            String medical = txtMed.getText();
+            String bonus = txtBonus.getText();
+            String other = txtOther.getText();
+            AllowanceData allowance = save ? service.save(employeeId, hours, medical, bonus, other)
+                    : service.calculate(employeeId, hours, medical, bonus, other);
+            txtsal.setText(allowance.salary().toPlainString());
+            txtTo.setText(service.overtimeHours(allowance.overtime()).toPlainString());
+            txtRate.setText(allowance.rate().toPlainString());
+            lblTotal.setText(allowance.total().toPlainString());
+            if (save) {
+                Show();
+                JOptionPane.showMessageDialog(this, "Allowance saved.");
+            }
+        } catch (ValidationException | PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        }
+    }
+
+    private void clearEmployee() {
+        selectedSearch = null;
+        txtid.setText("");
         txtfn.setText("");
         txtln.setText("");
         txtdob.setText("");
         txtsal.setText("");
         txtdept.setText("");
+        txtTo.setText("0");
+        txtRate.setText("0");
+        lblTotal.setText("0.00");
+    }
+
+    private void btnClearActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnClearActionPerformed
+        txtsearch.setText("");
+        clearEmployee();
         txtOvertime.setText("0");
         txtMed.setText("0");
         txtBonus.setText("0");
         txtOther.setText("0");
-        txtTo.setText("0");
-        txtRate.setText("0");
-        lblTotal.setText("0.00");
     }//GEN-LAST:event_btnClearActionPerformed
 
     private void txtsearchKeyPressed(java.awt.event.KeyEvent evt) {//GEN-FIRST:event_txtsearchKeyPressed
@@ -506,23 +487,23 @@ public class Allowance extends javax.swing.JFrame {
             header.add("rate");
             header.add("total_allowance");
             Vector<Vector<Object>> data = new Vector<Vector<Object>>();
-            for (AllowanceData allowance : allowanceDao.findAll()) {
+            for (AllowanceData allowance : service.findAll()) {
                 Vector<Object> row = new Vector<Object>();
-                row.add(allowance.getEmployeeId());
-                row.add(allowance.getFirstName());
-                row.add(allowance.getLastName());
-                row.add(allowance.getSalary());
-                row.add(allowance.getMedical());
-                row.add(allowance.getBonus());
-                row.add(allowance.getOther());
-                row.add(allowance.getOvertime());
-                row.add(allowance.getRate());
-                row.add(allowance.getTotal());
+                row.add(allowance.employeeId());
+                row.add(allowance.firstName());
+                row.add(allowance.lastName());
+                row.add(allowance.salary());
+                row.add(allowance.medical());
+                row.add(allowance.bonus());
+                row.add(allowance.other());
+                row.add(allowance.overtime());
+                row.add(allowance.rate());
+                row.add(allowance.total());
                 data.add(row);//add each result/row to data Vector
             }//loop
             dtm.setDataVector(data, header);
-        } catch (Exception e) {
-            System.out.println("Error in table: "+e);
+        } catch (PersistenceException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
         }
     }
     /**

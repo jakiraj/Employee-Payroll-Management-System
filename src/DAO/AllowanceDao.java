@@ -1,53 +1,67 @@
 package DAO;
 
+import contracts.AllowanceRepository;
+import exceptions.PersistenceException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import model.AllowanceData;
 
-public class AllowanceDao {
-    private final DatabaseSession db;
+public class AllowanceDao implements AllowanceRepository {
+    private final ConnectionProvider connections;
 
-    public AllowanceDao(DatabaseSession db) {
-        this.db = db;
+    public AllowanceDao(ConnectionProvider connections) {
+        this.connections = connections;
     }
 
-    public void save(AllowanceData allowance) throws SQLException {
-        String sql = "insert into allowance (emp_id,f_name,l_name,"
-                + "salary,medical,bonus,other,overtime,rate,total_allowance)"
-                + "values(?,?,?,?,?,?,?,?,?,?)";
-        db.ps = db.con.prepareStatement(sql);
-        db.ps.setString(1, allowance.getEmployeeId());
-        db.ps.setString(2, allowance.getFirstName());
-        db.ps.setString(3, allowance.getLastName());
-        db.ps.setString(4, allowance.getSalary());
-        db.ps.setString(5, allowance.getMedical());
-        db.ps.setString(6, allowance.getBonus());
-        db.ps.setString(7, allowance.getOther());
-        db.ps.setString(8, allowance.getOvertime());
-        db.ps.setString(9, allowance.getRate());
-        db.ps.setString(10, allowance.getTotal());
-        db.ps.execute();
-    }
-
-    public List<AllowanceData> findAll() throws SQLException {
-        db.stm = db.con.createStatement();
-        db.rs = db.stm.executeQuery("SELECT * FROM allowance");
-        List<AllowanceData> allowances = new ArrayList<AllowanceData>();
-        while (db.rs.next()) {
-            AllowanceData allowance = new AllowanceData();
-            allowance.setEmployeeId(db.rs.getString("emp_id"));
-            allowance.setFirstName(db.rs.getString("f_name"));
-            allowance.setLastName(db.rs.getString("l_name"));
-            allowance.setSalary(db.rs.getString("salary"));
-            allowance.setMedical(db.rs.getString("medical"));
-            allowance.setBonus(db.rs.getString("bonus"));
-            allowance.setOther(db.rs.getString("other"));
-            allowance.setOvertime(db.rs.getString("overtime"));
-            allowance.setRate(db.rs.getString("rate"));
-            allowance.setTotal(db.rs.getString("total_allowance"));
-            allowances.add(allowance);
+    @Override
+    public void save(AllowanceData allowance) {
+        String sql = "INSERT INTO allowance (emp_id, f_name, l_name, salary, medical, bonus, other, "
+                + "overtime, rate, total_allowance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS incoming "
+                + "ON DUPLICATE KEY UPDATE f_name = incoming.f_name, l_name = incoming.l_name, "
+                + "salary = incoming.salary, medical = incoming.medical, bonus = incoming.bonus, "
+                + "other = incoming.other, overtime = incoming.overtime, rate = incoming.rate, "
+                + "total_allowance = incoming.total_allowance";
+        try (Connection connection = connections.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            PayrollDecimalColumns.check(connection,
+                    "SELECT salary, medical, bonus, other, rate, total_allowance FROM allowance WHERE 1 = 0");
+            statement.setString(1, allowance.employeeId());
+            statement.setString(2, allowance.firstName());
+            statement.setString(3, allowance.lastName());
+            statement.setBigDecimal(4, allowance.salary());
+            statement.setBigDecimal(5, allowance.medical());
+            statement.setBigDecimal(6, allowance.bonus());
+            statement.setBigDecimal(7, allowance.other());
+            statement.setInt(8, allowance.overtime());
+            statement.setBigDecimal(9, allowance.rate());
+            statement.setBigDecimal(10, allowance.total());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not save the allowance. Check the database and decimal migrations.", e);
         }
-        return allowances;
+    }
+
+    @Override
+    public List<AllowanceData> findAll() {
+        String sql = "SELECT emp_id, f_name, l_name, salary, medical, bonus, other, overtime, rate, "
+                + "total_allowance FROM allowance ORDER BY emp_id";
+        try (Connection connection = connections.openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+            List<AllowanceData> allowances = new ArrayList<>();
+            while (result.next()) {
+                allowances.add(new AllowanceData(result.getString("emp_id"), result.getString("f_name"),
+                        result.getString("l_name"), result.getBigDecimal("salary"), result.getBigDecimal("medical"),
+                        result.getBigDecimal("bonus"), result.getBigDecimal("other"), result.getInt("overtime"),
+                        result.getBigDecimal("rate"), result.getBigDecimal("total_allowance")));
+            }
+            return allowances;
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not load the allowances.", e);
+        }
     }
 }
